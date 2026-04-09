@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BioControl V5 - Monitoramento Total</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        :root {
+            --bg: #f0f4f8;
+            --primary: #1b4332;
+            --glicose: #ef4444; /* Vermelho para Glicose */
+            --insulina: #f59e0b; /* Laranja para Insulina */
+            --remedio: #3b82f6; /* Azul para Remédios */
+            --card: #ffffff;
+            --nav: #ffffff;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { background: var(--bg); padding-bottom: 90px; color: #333; overflow-x: hidden; }
+
+        /* --- Barra Superior --- */
+        .top-bar {
+            background: var(--card);
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+            position: sticky;
+            top: 0; z-index: 100;
+        }
+
+        .avatar-group { display: flex; align-items: center; gap: 10px; cursor: pointer; background: #f1f5f9; padding: 6px 12px; border-radius: 25px; }
+        .avatar { width: 32px; height: 32px; background: var(--primary); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; }
+
+        /* --- Navegação de Páginas --- */
+        .page { display: none; padding: 15px; animation: slideUp 0.3s ease; }
+        .page.active { display: block; }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* --- Cards e Inputs --- */
+        .card { background: var(--card); border-radius: 20px; padding: 18px; margin-bottom: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+        .card-header { font-weight: 700; margin-bottom: 15px; display: flex; align-items: center; gap: 8px; font-size: 1rem; }
+        
+        .input-group { margin-bottom: 12px; }
+        label { display: block; font-size: 0.75rem; font-weight: 600; margin-bottom: 4px; color: #64748b; }
+        input, select { width: 100%; padding: 12px; border: 1.5px solid #e2e8f0; border-radius: 12px; font-size: 1rem; outline-color: var(--primary); }
+        
+        .btn { width: 100%; padding: 14px; border: none; border-radius: 12px; color: white; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: 0.2s; }
+        .btn:active { transform: scale(0.98); }
+        .btn-gli { background: var(--glicose); }
+        .btn-ins { background: var(--insulina); }
+        .btn-rem { background: var(--remedio); }
+
+        /* --- Histórico --- */
+        .log-item { display: flex; justify-content: space-between; align-items: center; padding: 12px; background: white; border-radius: 15px; margin-bottom: 8px; border-left: 6px solid #ddd; }
+        .log-gli { border-left-color: var(--glicose); }
+        .log-ins { border-left-color: var(--insulina); }
+        .log-rem { border-left-color: var(--remedio); }
+
+        /* --- Barra Inferior --- */
+        .bottom-nav {
+            position: fixed; bottom: 0; left: 0; right: 0;
+            background: var(--nav); height: 75px;
+            display: flex; justify-content: space-around; align-items: center;
+            box-shadow: 0 -5px 15px rgba(0,0,0,0.08); z-index: 1000;
+        }
+        .nav-item { display: flex; flex-direction: column; align-items: center; color: #94a3b8; cursor: pointer; font-size: 0.65rem; font-weight: 600; }
+        .nav-item.active { color: var(--primary); }
+        .nav-item i { margin-bottom: 4px; }
+
+        /* --- Modais --- */
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 2000; align-items: center; justify-content: center; }
+        .modal-content { background: white; width: 90%; max-width: 400px; padding: 25px; border-radius: 24px; }
+    </style>
+</head>
+<body>
+
+    <div class="top-bar">
+        <h1 style="font-size: 1.3rem; color: var(--primary);">BioControl</h1>
+        <div class="avatar-group" onclick="toggleModal('profile-modal')">
+            <span id="name-display" style="font-size: 0.85rem; font-weight: 600;">Carregando...</span>
+            <div class="avatar" id="avatar-initial">U</div>
+        </div>
+    </div>
+
+    <div id="page-add" class="page active">
+        <div class="card">
+            <div class="card-header" style="color: var(--glicose);"><i data-lucide="droplet"></i> Medição de Glicose</div>
+            <div class="input-group">
+                <label>Valor (mg/dL)</label>
+                <input type="number" id="gli-val" placeholder="Ex: 110">
+            </div>
+            <div class="input-group">
+                <label>Momento</label>
+                <select id="gli-moment">
+                    <option>Jejum</option>
+                    <option>Pré-Prandial</option>
+                    <option>Pós-Prandial</option>
+                    <option>Antes de Dormir</option>
+                    <option>Madrugada</option>
+                </select>
+            </div>
+            <button class="btn btn-gli" onclick="saveRecord('glicose')"><i data-lucide="save"></i> Salvar Glicemia</button>
+        </div>
+
+        <div class="card">
+            <div class="card-header" style="color: var(--insulina);"><i data-lucide="syringe"></i> Aplicar Insulina</div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                <div class="input-group">
+                    <label>Unid. (UI)</label>
+                    <input type="number" id="ins-val" placeholder="0">
+                </div>
+                <div class="input-group">
+                    <label>Tipo</label>
+                    <select id="ins-type">
+                        <option>Rápida</option>
+                        <option>NPH</option>
+                        <option>Basal</option>
+                    </select>
+                </div>
+            </div>
+            <button class="btn btn-ins" onclick="saveRecord('insulina')"><i data-lucide="plus"></i> Registrar Dose</button>
+        </div>
+
+        <div class="card">
+            <div class="card-header" style="color: var(--remedio);"><i data-lucide="pill"></i> Medicamento Oral</div>
+            <div class="input-group">
+                <label>Nome do Medicamento</label>
+                <input type="text" id="rem-name" placeholder="Ex: Metformina 850mg">
+            </div>
+            <button class="btn btn-rem" onclick="saveRecord('remedio')"><i data-lucide="check"></i> Confirmar Tomada</button>
+        </div>
+    </div>
+
+    <div id="page-history" class="page">
+        <h3 style="margin-bottom: 15px;">Registros Recentes</h3>
+        <div id="log-list"></div>
+    </div>
+
+    <div id="page-stats" class="page">
+        <div class="card">
+            <div class="card-header"><i data-lucide="line-chart"></i> Curva Glicêmica</div>
+            <div style="height: 250px;"><canvas id="chart-gli"></canvas></div>
+        </div>
+        <div class="card">
+            <div class="card-header"><i data-lucide="pie-chart"></i> Distribuição de Ações</div>
+            <div style="height: 200px;"><canvas id="chart-pie"></canvas></div>
+        </div>
+    </div>
+
+    <nav class="bottom-nav">
+        <div class="nav-item active" onclick="switchPage('add', this)">
+            <i data-lucide="plus-square"></i><span>LANÇAR</span>
+        </div>
+        <div class="nav-item" onclick="switchPage('history', this)">
+            <i data-lucide="list"></i><span>HISTÓRICO</span>
+        </div>
+        <div class="nav-item" onclick="switchPage('stats', this)">
+            <i data-lucide="trending-up"></i><span>ANÁLISE</span>
+        </div>
+    </nav>
+
+    <div id="profile-modal" class="modal">
+        <div class="modal-content">
+            <h3 style="margin-bottom: 15px;">Editar Perfil</h3>
+            <input type="text" id="user-name-input" placeholder="Seu Nome">
+            <button class="btn btn-rem" style="margin-top: 15px; background: var(--primary);" onclick="updateProfile()">Salvar</button>
+            <button class="btn" style="margin-top: 8px; background: #eee; color: #333;" onclick="toggleModal('profile-modal')">Cancelar</button>
+        </div>
+    </div>
+
+    <script>
+        lucide.createIcons();
+
+        let currentUser = localStorage.getItem('biocontrol_user') || 'Usuário';
+        let records = JSON.parse(localStorage.getItem('biocontrol_db_' + currentUser)) || [];
+
+        function switchPage(pageId, el) {
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+            document.getElementById('page-' + pageId).classList.add('active');
+            el.classList.add('active');
+            if(pageId === 'stats') renderCharts();
+        }
+
+        function toggleModal(id) {
+            const m = document.getElementById(id);
+            m.style.display = m.style.display === 'flex' ? 'none' : 'flex';
+        }
+
+        function updateProfile() {
+            const newName = document.getElementById('user-name-input').value;
+            if(newName) {
+                currentUser = newName;
+                localStorage.setItem('biocontrol_user', currentUser);
+                records = JSON.parse(localStorage.getItem('biocontrol_db_' + currentUser)) || [];
+                initUI();
+                toggleModal('profile-modal');
+            }
+        }
+
+        function saveRecord(type) {
+            let data = {
+                id: Date.now(),
+                type: type,
+                time: new Date().toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'}),
+                date: new Date().toLocaleDateString()
+            };
+
+            if(type === 'glicose') {
+                const val = document.getElementById('gli-val').value;
+                if(!val) return;
+                data.title = val + ' mg/dL';
+                data.sub = document.getElementById('gli-moment').value;
+                data.val = parseInt(val);
+            } else if(type === 'insulina') {
+                const val = document.getElementById('ins-val').value;
+                if(!val) return;
+                data.title = val + ' UI';
+                data.sub = document.getElementById('ins-type').value;
+            } else {
+                const name = document.getElementById('rem-name').value;
+                if(!name) return;
+                data.title = name;
+                data.sub = 'Remédio Oral';
+            }
+
+            records.push(data);
+            localStorage.setItem('biocontrol_db_' + currentUser, JSON.stringify(records));
+            alert('Registro salvo com sucesso!');
+            renderHistory();
+        }
+
+        function renderHistory() {
+            const list = document.getElementById('log-list');
+            list.innerHTML = records.slice().reverse().map(r => `
+                <div class="log-item log-${r.type.substring(0,3)}">
+                    <div>
+                        <div style="font-weight:700;">${r.title}</div>
+                        <div style="font-size:0.75rem; color:#666;">${r.sub}</div>
+                    </div>
+                    <div style="text-align:right;">
+                        <div style="font-weight:bold; font-size:0.9rem;">${r.time}</div>
+                        <div style="font-size:0.65rem; color:#999;">${r.date}</div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        let charts = {};
+        function renderCharts() {
+            const gliData = records.filter(r => r.type === 'glicose').slice(-10);
+            
+            if(charts.line) charts.line.destroy();
+            charts.line = new Chart(document.getElementById('chart-gli'), {
+                type: 'line',
+                data: {
+                    labels: gliData.map(r => r.time),
+                    datasets: [{
+                        label: 'Glicemia',
+                        data: gliData.map(r => r.val),
+                        borderColor: '#ef4444',
+                        backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                        fill: true, tension: 0.3
+                    }]
+                },
+                options: { maintainAspectRatio: false }
+            });
+
+            if(charts.pie) charts.pie.destroy();
+            charts.pie = new Chart(document.getElementById('chart-pie'), {
+                type: 'doughnut',
+                data: {
+                    labels: ['Glicemia', 'Insulina', 'Remédios'],
+                    datasets: [{
+                        data: [
+                            records.filter(r => r.type === 'glicose').length,
+                            records.filter(r => r.type === 'insulina').length,
+                            records.filter(r => r.type === 'remedio').length
+                        ],
+                        backgroundColor: ['#ef4444', '#f59e0b', '#3b82f6']
+                    }]
+                },
+                options: { maintainAspectRatio: false }
+            });
+        }
+
+        function initUI() {
+            document.getElementById('name-display').innerText = currentUser;
+            document.getElementById('avatar-initial').innerText = currentUser.charAt(0).toUpperCase();
+            document.getElementById('user-name-input').value = currentUser;
+            renderHistory();
+        }
+
+        initUI();
+    </script>
+</body>
+</html>
